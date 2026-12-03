@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hushbid Bidding Desk</title>
+<meta name="description" content="Sealed-bid NFT auctions on Gno.land. Your bid is hashed in your browser and stays hidden until you reveal it." />
+<link rel="icon" type="image/svg+xml" href="logo.svg" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<meta property="og:image" content="https://hoangthongnguyen06.github.io/hushbid/social-preview.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #f6efe3; --panel: #fffaf2; --ink: #2b1d12; --muted: #7a6450; --soft: #efe4d2;
+    --line: #e4d5bf; --accent: #9c3d17; --accent-ink: #fff7ee; --good: #2f6b3a; --bad: #a12a2a; --warn: #a06a00;
+    --seal: #7d1f1f; --shadow: 0 1px 0 rgba(43,29,18,.06), 0 8px 24px -12px rgba(43,29,18,.25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17110c; --panel: #211912; --ink: #f1e6d6; --muted: #b59d84; --soft: #2a2017;
+      --line: #3a2c20; --accent: #e08a4c; --accent-ink: #1c130c; --good: #7fc28b; --bad: #f08a8a; --warn: #f0c05a;
+      --seal: #c8504a; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.7);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17110c; --panel: #211912; --ink: #f1e6d6; --muted: #b59d84; --soft: #2a2017;
+    --line: #3a2c20; --accent: #e08a4c; --accent-ink: #1c130c; --good: #7fc28b; --bad: #f08a8a; --warn: #f0c05a;
+    --seal: #c8504a; --shadow: 0 1px 0 rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.7);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 Inter, system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-family: Fraunces, Georgia, serif; font-weight: 800; font-size: clamp(28px, 6vw, 40px); margin: 0; letter-spacing: -.01em; }
+  h1 .logo { width: 1.25em; height: 1.25em; vertical-align: -.28em; margin-right: .18em; }
+  h1 .seal { display: inline-grid; place-items: center; width: 1.1em; height: 1.1em; border-radius: 50%; background: var(--seal); color: #fff; font-size: .7em; vertical-align: .12em; margin-right: .2em; }
+  h2 { font-family: Fraunces, Georgia, serif; font-size: 20px; margin: 0 0 4px; }
+  h3 { font-family: Fraunces, Georgia, serif; font-size: 17px; margin: 0; }
+  .sub { color: var(--muted); margin: 4px 0 0; }
+  .wallet { text-align: right; }
+  .wallet .mono { display: block; color: var(--muted); margin-top: 4px; }
+  nav.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; }
+  nav.tabs button { background: transparent; color: var(--muted); border-radius: 9px 9px 0 0; border-bottom: 2px solid transparent; padding: 10px 14px; white-space: nowrap; }
+  nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
+  .card .art { aspect-ratio: 4 / 5; background: var(--soft); display: grid; place-items: center; font-size: 64px; }
+  .card .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .body { padding: 12px 14px 14px; display: grid; gap: 8px; flex: 1; align-content: start; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.commit { color: var(--ink); border-color: var(--accent); }
+  .chip.reveal { color: var(--warn); border-color: var(--warn); }
+  .chip.settled { color: var(--good); border-color: var(--good); }
+  .stat { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--ink); font-weight: 600; }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+  label { display: block; font-size: 13px; color: var(--muted); font-weight: 500; }
+  input, select { width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
+  .check input { width: auto; margin: 0; }
+  .mono, code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 9px; padding: 9px 14px; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 0; }
+  .meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: var(--good); width: 0; transition: width .2s; }
+  .sold { font-family: Fraunces, Georgia, serif; font-size: 18px; color: var(--good); }
+  .stamp { animation: stamp .5s cubic-bezier(.2,1.6,.4,1) both; display: inline-block; }
+  @keyframes stamp { from { transform: scale(2) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; box-shadow: var(--shadow); display: none; z-index: 10; }
+  .toast.show { display: block; } .toast.err { background: var(--bad); color: #fff; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 14px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; font-size: 13px; color: var(--muted); }
+  .steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); color: var(--ink); font-weight: 600; margin-right: 6px; font-size: 12px; }
+  .steps b { color: var(--ink); }
+  .bid { border: 1px dashed var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 6px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+  .billboard { display: grid; gap: 10px; border-style: dashed; }
+  .billboard .ad { font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
+  .billboard .ad a { font-family: Inter, system-ui, sans-serif; font-size: 14px; }
+  .billboard .top { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1><img class="logo" src="logo.svg" alt="" width="52" height="52" />Hushbid</h1>
+      <p class="sub">Sealed-bid NFT auctions on Gno.land. Your bid is hashed in this browser and stays hidden until you reveal it.</p>
+    </div>
+    <div class="wallet">
+      <button id="connect">Connect Adena</button>
+      <span class="mono" id="who"></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="auctions" aria-selected="true">Auctions</button>
+    <button role="tab" data-tab="sell" aria-selected="false">Sell a relic</button>
+    <button role="tab" data-tab="mine" aria-selected="false">My bids</button>
+    <button role="tab" data-tab="how" aria-selected="false">How it works</button>
+  </nav>
+
+  <section data-panel="auctions">
+    <div class="panel billboard" id="bb" hidden></div>
+    <div class="cards" id="lots"><div class="empty">Loading auctions…</div></div>
+  </section>
+
+  <section data-panel="sell" hidden>
+    <div class="panel">
+      <h2>Your relics</h2>
+      <p class="sub" id="sellIntro">Connect Adena to see what you hold.</p>
+      <div class="row" style="margin-top:10px"><button id="mint" disabled>Find a relic (free)</button><span class="hint" id="mintsLeft"></span></div>
+    </div>
+    <div class="cards" id="relics"></div>
+  </section>
+
+  <section data-panel="mine" hidden>
+    <div class="panel">
+      <h2>My sealed bids</h2>
+      <p class="sub">Saved in this browser only, and downloaded as a backup when you commit. Lose the salt and you can't reveal: 10% of the deposit goes to the seller.</p>
+      <div style="display:grid;gap:10px;margin-top:12px" id="bids"></div>
+      <label style="margin-top:12px">Restore a backup file<input type="file" id="import" accept="application/json" /></label>
+    </div>
+  </section>
+
+  <section data-panel="how" hidden>
+    <div class="panel">
+      <ol class="steps">
+        <li><b>Commit</b>: hash + deposit</li>
+        <li><b>Reveal</b>: bid + salt</li>
+        <li><b>Settle</b>: anyone closes it</li>
+        <li><b>Claim</b>: pull your refund</li>
+      </ol>
+      <p>Your commitment is <code>sha256("hushbid/v1|lot|bid|salt|your address")</code>. It is computed here, never by a node, so nobody learns your bid early.</p>
+      <p>Deposits are public, so a deposit equal to your bid would give it away. Deposit more and get the rest back. Auctions with <b>🪙 standard deposits</b> go further: everyone picks from 1, 2, 5, 10, 20, 50… GNOT, so all bids in the same band look identical.</p>
+      <p>In <b>Vickrey</b> auctions the winner pays the second-highest bid. Bidding your true value is then the best strategy. If you never reveal, 10% of your deposit goes to the seller.</p>
+      <p class="hint">Code: <a href="https://github.com/hoangthongnguyen06/hushbid">github.com/hoangthongnguyen06/hushbid</a></p>
+    </div>
+    <details class="panel">
+      <summary>Network settings</summary>
+      <div class="grid2" style="margin-top:10px">
+        <label>Auction house realm<input id="house" class="mono" /></label>
+        <label>Relics realm<input id="relicsRealm" class="mono" /></label>
+        <label>Billboard realm<input id="billboard" class="mono" /></label>
+        <label>Chain ID<input id="chain" class="mono" /></label>
+        <label>RPC<input id="rpc" class="mono" /></label>
+        <label>gnoweb<input id="web" class="mono" /></label>
+      </div>
+    </details>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import { commitHash, newSalt, gnotToUgnot, ugnotToGnot, tierFor } from "./hash.js?v=2";
+
+const NS = "g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz";
+const DEFAULTS = {
+  house: `gno.land/r/${NS}/house/v1`,
+  relicsRealm: `gno.land/r/${NS}/relics/v1`,
+  billboard: `gno.land/r/${NS}/billboard/v1`,
+  chain: "onyx-1",
+  rpc: "https://rpc.latest.testnets.gno.land:443",
+  web: "https://latest.testnets.gno.land",
+};
+const $ = (id) => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+const settings = { ...DEFAULTS, ...store.get("hushbid:settings:v1", {}) };
+const qp = new URLSearchParams(location.search);
+if (qp.get("house")) settings.house = qp.get("house");
+for (const k of Object.keys(DEFAULTS)) {
+  $(k).value = settings[k];
+  $(k).addEventListener("change", () => { settings[k] = $(k).value.trim(); store.set("hushbid:settings:v1", settings); refreshAll(); });
+}
+
+let account = null;
+let lots = [];
+let clockSkew = 0; // chain seconds - local seconds
+const artCache = new Map();
+const metaCache = new Map();
+
+// ---------- UI helpers ----------
+let toastTimer;
+function toast(text, kind = "") {
+  const t = $("toast"); t.textContent = text; t.className = `toast show ${kind}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), kind === "err" ? 9000 : 5000);
+}
+function showTab(name) {
+  document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== name));
+  try { sessionStorage.setItem("hushbid:tab", name); } catch {}
+}
+document.querySelectorAll("nav.tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+const short = (a) => (a ? `${a.slice(0, 8)}…${a.slice(-4)}` : "");
+const gnot = (u) => `${ugnotToGnot(u)} GNOT`;
+const webPath = (pkg) => pkg.replace(/^gno\.land/, "");
+const lotUrl = (id) => `${settings.web}${webPath(settings.house)}:lot/${id}`;
+
+// ---------- chain reads ----------
+async function render(pkg, path) {
+  const data = btoa(unescape(encodeURIComponent(`${pkg}:${path}`)));
+  const res = await fetch(settings.rpc, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path: "vm/qrender", data } }) });
+  const j = await res.json();
+  const b64 = j?.result?.response?.ResponseBase?.Data;
+  if (b64 == null) {
+    const log = j?.result?.response?.ResponseBase?.Log || j?.error?.message || "No data";
+    throw new Error((log.match(/\d+\s+\S+ - (.+)/) || [, log.split("\n")[0]])[1]);
+  }
+  return decodeURIComponent(escape(atob(b64)));
+}
+async function artFor(realm, token) {
+  const key = `${realm}#${token}`;
+  if (!artCache.has(key)) artCache.set(key, render(realm, `svg/${token}`).then((svg) => (svg.startsWith("<svg") ? `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` : null)).catch(() => null));
+  return artCache.get(key);
+}
+async function metaFor(realm, token) {
+  const key = `${realm}#${token}`;
+  if (!metaCache.has(key)) metaCache.set(key, render(realm, `api/relic/${token}`).then(JSON.parse).catch(() => null));
+  return metaCache.get(key);
+}
+
+// ---------- wallet ----------
+async function adena() {
+  if (!window.adena) throw new Error("Adena wallet not found. Install it from adena.app and reload.");
+  return window.adena;
+}
+async function ensureNetwork(w) {
+  const first = await w.GetNetwork();
+  if (first?.type === "WALLET_LOCKED") throw new Error("Adena is locked. Unlock it, then try again.");
+  if (first?.data?.chainId !== settings.chain) {
+    let res = await w.SwitchNetwork(settings.chain);
+    if (res?.status !== "success") {
+      await w.AddNetwork({ chainId: settings.chain, chainName: `Gno.land ${settings.chain}`, rpcUrl: settings.rpc });
+      await w.SwitchNetwork(settings.chain);
+    }
+    const net = (await w.GetNetwork())?.data;
+    if (net?.chainId !== settings.chain) throw new Error(`Switch Adena to ${settings.chain} first (it is on ${net?.chainId || "an unknown network"}).`);
+  }
+  account = (await w.GetAccount()).data;
+  $("who").textContent = `${short(account.address)} · ${settings.chain}`;
+}
+async function connect() {
+  const w = await adena();
+  await w.AddEstablish("Hushbid");
+  await ensureNetwork(w);
+  $("connect").textContent = "Connected";
+  $("mint").disabled = false;
+  refreshAll();
+}
+$("connect").onclick = () => connect().catch((e) => toast(e.message, "err"));
+
+// msgs: [{pkg, func, args, send}]
+async function tx(msgs, label) {
+  const w = await adena();
+  await ensureNetwork(w);
+  toast(`Sign "${label}" in Adena…`);
+  const res = await w.DoContract({
+    messages: msgs.map((m) => ({ type: "/vm.m_call", value: { caller: account.address, send: m.send || "", pkg_path: m.pkg, func: m.func, args: m.args } })),
+    gasFee: 1000000, gasWanted: 30000000, memo: "hushbid",
+  });
+  if (res.status !== "success") throw new Error(res.message || res.data?.message || "Transaction rejected");
+  toast(`${label}: done.`);
+  setTimeout(refreshAll, 2500);
+  return res.data;
+}
+const call = (func, args, send, pkg = settings.house) => ({ pkg, func, args, send });
+
+// ---------- saved bids ----------
+const bidsKey = () => `hushbid:bids2:${settings.chain}`;
+function loadBids() {
+  const all = store.get(bidsKey(), []);
+  // one-time import of bids saved per realm by older versions of this page
+  const legacy = `hushbid:bids:${settings.chain}:${settings.house}`;
+  const old = store.get(legacy, null);
+  if (old) {
+    for (const r of old) if (!all.some((x) => x.lot === r.lot && x.bidder === r.bidder && x.house === (r.house || settings.house))) all.push({ ...r, house: r.house || settings.house });
+    store.set(bidsKey(), all);
+    try { localStorage.removeItem(legacy); } catch {}
+  }
+  return all;
+}
+const saveBids = (b) => store.set(bidsKey(), b);
+const sameBid = (r, lot) => r.lot === lot.id && r.house === lot.pkg && r.bidder === account?.address;
+const myBid = (lot) => account && loadBids().find((r) => sameBid(r, lot));
+function setBid(lot, patch) { saveBids(loadBids().map((r) => (sameBid(r, lot) ? { ...r, ...patch } : r))); }
+// Calendar reminder for the reveal window, so nobody forgets and loses 10%.
+function icsFor(lot, what) {
+  const dt = (u) => new Date(u * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const url = location.origin + location.pathname;
+  const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hushbid//EN", "BEGIN:VEVENT",
+    `UID:hushbid-${lot.pkg}-${lot.id}-${Date.now()}@hushbid`, `DTSTAMP:${dt(Date.now() / 1000)}`,
+    `DTSTART:${dt(lot.commitEnd)}`, `DTEND:${dt(lot.revealEnd)}`,
+    `SUMMARY:Reveal your Hushbid bid (${what})`,
+    `DESCRIPTION:Open ${url} and press Reveal before the window closes. Unrevealed bids lose 10% of the deposit.`,
+    `URL:${url}`, "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:Reveal your Hushbid bid", "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = h("a", { href: URL.createObjectURL(new Blob([body], { type: "text/calendar" })), download: `hushbid-reveal-${lot.id}.ics` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function download(receipt) {
+  const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `hushbid-lot${receipt.lot}-${receipt.bidder.slice(0, 8)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- auctions ----------
+function phaseLabel(p) {
+  return { commit: "🤫 sealed bidding", reveal: "🔓 reveal", settle: "⏳ ready to settle", settled: "🏆 settled", cancelled: "✖ cancelled" }[p] || p;
+}
+function fmtLeft(end) {
+  const s = Math.max(0, Math.round(end - (Date.now() / 1000 + clockSkew)));
+  const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return hh ? `${hh}h ${String(mm).padStart(2, "0")}m` : `${mm}:${String(ss).padStart(2, "0")}`;
+}
+const phaseEnd = (lot) => (lot.phase === "commit" ? lot.commitEnd : lot.phase === "reveal" ? lot.revealEnd : null);
+function clockFor(lot) {
+  const c = h("span", { className: "clock" }, fmtLeft(phaseEnd(lot)));
+  c.dataset.end = String(phaseEnd(lot));
+  return c;
+}
+
+async function loadLots() {
+  try {
+    const data = JSON.parse(await render(settings.house, "api/lots"));
+    clockSkew = data.now - Date.now() / 1000;
+    lots = data.lots.map((l) => ({ ...l, pkg: settings.house }));
+    drawLots();
+  } catch (e) {
+    $("lots").replaceChildren(h("div", { className: "empty" }, `Could not load auctions: ${e.message}`));
+  }
+}
+
+function drawLots() {
+  const box = $("lots");
+  if (!lots.length) { box.replaceChildren(h("div", { className: "empty" }, "No auctions yet. Be the first: open “Sell a relic”.")); return; }
+  const focus = qp.get("lot");
+  // Keep a card whose bid form is open while its phase is unchanged, so a
+  // refresh never wipes what someone is typing.
+  const keep = new Map();
+  box.querySelectorAll(".card[data-lot]").forEach((c) => {
+    if (c.querySelector(".bidform:not([hidden])")) keep.set(c.dataset.lot, c);
+  });
+  box.replaceChildren(...lots.map((lot) => {
+    const old = keep.get(lot.id);
+    return old && old.dataset.phase === lot.phase ? old : lotCard(lot, lot.id === focus);
+  }));
+}
+
+function lotCard(lot, open) {
+  const art = h("div", { className: "art" }, "🔨");
+  artFor(lot.realm, lot.token).then((src) => src && art.replaceChildren(h("img", { src, alt: `Lot ${lot.id}` })));
+  const title = h("h3", {}, `Lot #${lot.id}`);
+  const rarity = h("span", { className: "chip" }, `#${lot.token}`);
+  metaFor(lot.realm, lot.token).then((m) => { if (m) { title.textContent = m.name; rarity.textContent = `${m.rarity} · #${lot.token}`; } });
+
+  const chips = h("div", { className: "chips" },
+    h("span", { className: `chip ${lot.phase}` }, phaseLabel(lot.phase)),
+    rarity,
+    lot.vickrey ? h("span", { className: "chip" }, "Vickrey") : h("span", { className: "chip" }, "1st price"),
+    lot.standard ? h("span", { className: "chip", title: "Deposits come in standard sizes, so they don't reveal bids" }, "🪙 standard") : null);
+
+  const clock = phaseEnd(lot) ? clockFor(lot) : null;
+  const stats = h("div", {},
+    h("div", { className: "stat" }, h("span", {}, "Reserve"), h("b", {}, gnot(lot.reserve))),
+    h("div", { className: "stat" }, h("span", {}, "Sealed bids"), h("b", {}, String(lot.bids))),
+    lot.phase === "commit" || lot.phase === "reveal" ? h("div", { className: "stat" }, h("span", {}, lot.phase === "commit" ? "Bidding closes in" : "Reveal closes in"), clock) : null,
+    lot.leading ? h("div", { className: "stat" }, h("span", {}, "Leading"), h("b", {}, `${gnot(lot.leading)} · ${short(lot.leader)}`)) : null);
+
+  const actions = h("div", { style: "display:grid;gap:8px" });
+  const mine = myBid(lot);
+  if (lot.phase === "commit") {
+    if (mine) actions.append(h("p", { className: "hint" }, `🔒 You bid ${gnot(mine.bid)} (deposit ${gnot(mine.deposit)}). Come back to reveal.`), reminderButton(lot, `lot #${lot.id}`));
+    else actions.append(bidForm(lot, open));
+  } else if (lot.phase === "reveal") {
+    if (mine && mine.status !== "revealed") actions.append(h("button", { onclick: () => run(async () => { await tx([call("Reveal", [lot.id, mine.bid, mine.salt])], "Reveal"); setBid(lot, { status: "revealed" }); }) }, `Reveal my ${gnot(mine.bid)} bid`));
+    else if (mine) actions.append(h("p", { className: "hint" }, "✅ Revealed. Wait for settlement."));
+  } else if (lot.phase === "settle") {
+    actions.append(h("button", { onclick: () => run(() => tx([call("Settle", [lot.id])], "Settle")) }, "Settle auction"));
+  } else if (lot.phase === "settled") {
+    actions.append(lot.sold
+      ? h("div", { className: "sold" }, h("span", { className: "stamp" }, "SOLD"), ` for ${gnot(lot.price)}`)
+      : h("div", { className: "hint" }, "No sale. The NFT went back to the seller."));
+    if (lot.sold) actions.append(h("p", { className: "hint" }, account && lot.winner === account.address ? "🏆 You won this one." : `Winner: ${short(lot.winner)}`));
+    if (mine && mine.status !== "claimed") actions.append(h("button", { onclick: () => run(async () => { await tx([call("Claim", [lot.id])], "Claim refund"); setBid(lot, { status: "claimed" }); }) }, "Claim my refund"));
+  }
+  actions.append(h("a", { href: lotUrl(lot.id), target: "_blank", rel: "noopener", className: "hint" }, "View on gnoweb ↗"));
+
+  const card = h("article", { className: "card" }, art, h("div", { className: "body" }, title, chips, stats, actions));
+  card.dataset.lot = lot.id;
+  card.dataset.phase = lot.phase;
+  return card;
+}
+
+function reminderButton(lot, what) {
+  return h("button", { className: "ghost", onclick: () => icsFor(lot, what) }, "📅 Add reveal reminder");
+}
+
+function bidForm(lot, open) {
+  const wrap = h("div", { style: "display:grid;gap:8px" });
+  const bid = h("input", { inputmode: "decimal", placeholder: ugnotToGnot(lot.reserve) });
+  const dep = h("input", { inputmode: "decimal", placeholder: "auto" });
+  const meter = h("div", { className: "meter" }, h("i"));
+  const note = h("p", { className: "hint" }, lot.standard ? "Deposit is picked from the standard sizes." : "Deposit more than you bid; the rest comes back.");
+  if (lot.standard) dep.readOnly = true;
+
+  const update = () => {
+    let pct = 0;
+    try {
+      const b = gnotToUgnot(bid.value);
+      if (lot.standard) {
+        const t = tierFor(b);
+        dep.value = t ? ugnotToGnot(t) : "";
+        note.textContent = t ? `Everyone bidding up to ${ugnotToGnot(t)} GNOT deposits the same ${ugnotToGnot(t)} GNOT.` : "Bid too large for standard deposits.";
+      } else if (!dep.dataset.touched) {
+        dep.value = ugnotToGnot((BigInt(b) * 3n + 1n) / 2n);
+      }
+      const d = gnotToUgnot(dep.value);
+      if (BigInt(d) < BigInt(b)) note.textContent = "Deposit must be at least your bid.";
+      else if (!lot.standard) note.textContent = d === b ? "Deposit equals bid: everyone can read your bid." : `Your bid hides somewhere below ${ugnotToGnot(d)} GNOT.`;
+      pct = BigInt(d) > 0n ? Math.min(100, Number(((BigInt(d) - BigInt(b)) * 200n) / BigInt(d))) : 0;
+    } catch {}
+    meter.firstChild.style.width = pct + "%";
+  };
+  bid.oninput = update;
+  dep.oninput = () => { dep.dataset.touched = "1"; update(); };
+
+  const go = h("button", { onclick: () => run(async () => {
+    if (!account) await connect();
+    const b = gnotToUgnot(bid.value), d = gnotToUgnot(dep.value);
+    if (BigInt(b) < BigInt(lot.reserve)) throw new Error(`Bid at least the reserve (${gnot(lot.reserve)}) or it can't win.`);
+    if (BigInt(d) < BigInt(b)) throw new Error("Deposit must be at least your bid.");
+    const salt = newSalt();
+    const hash = await commitHash(lot.id, b, salt, account.address);
+    const receipt = { v: 1, house: lot.pkg, chain: settings.chain, lot: lot.id, bid: b, deposit: d, salt, hash, bidder: account.address, at: new Date().toISOString(), status: "pending" };
+    saveBids([...loadBids().filter((r) => !sameBid(r, lot)), receipt]); // salt is safe before we send
+    download(receipt);
+    await tx([call("Commit", [lot.id, hash], `${d}ugnot`, lot.pkg)], "Seal & commit");
+    setBid(lot, { status: "committed" });
+  }) }, "Seal & commit");
+
+  const form = h("div", { className: "bidform", style: "display:grid;gap:8px", hidden: !open },
+    h("div", { className: "grid2" }, h("label", {}, "Your bid (GNOT)", bid), h("label", {}, "Deposit (GNOT)", dep)),
+    meter, note, go);
+  const toggle = h("button", { className: "ghost", hidden: open, onclick: () => { form.hidden = false; toggle.hidden = true; bid.focus(); } }, "Place a sealed bid");
+  wrap.append(toggle, form);
+  return wrap;
+}
+
+setInterval(() => document.querySelectorAll(".clock[data-end]").forEach((c) => {
+  c.textContent = fmtLeft(+c.dataset.end);
+  if (c.textContent === "0:00" && !c.dataset.fired) { c.dataset.fired = "1"; setTimeout(() => { loadLots(); loadBillboard(); }, 4000); }
+}), 1000);
+
+// ---------- billboard ----------
+async function loadBillboard() {
+  const box = $("bb");
+  let st;
+  try { st = JSON.parse(await render(settings.billboard, "api/state")); } catch { box.hidden = true; return; }
+  box.hidden = false;
+  const kids = [h("div", { className: "top" }, h("h2", {}, "📜 Tavern Billboard"),
+    h("a", { className: "hint", href: `${settings.web}${webPath(settings.billboard)}`, target: "_blank", rel: "noopener" }, "View on gnoweb ↗"))];
+  if (st.showing) {
+    const ad = h("div", { className: "ad" }, st.showing.text);
+    if (st.showing.link) ad.append(" ", h("a", { href: st.showing.link, target: "_blank", rel: "noopener nofollow ugc" }, st.showing.link.replace(/^https:\/\//, "")));
+    kids.push(ad, h("p", { className: "hint" }, `Paid by ${short(st.showing.winner)} · showing until ${new Date(st.showing.until * 1000).toLocaleString()}`));
+  } else {
+    kids.push(h("p", { className: "hint" }, "Empty right now. One line and one link above the tavern for 24 hours, sold by sealed-bid Vickrey auction. The proceeds fund Hushbid."));
+  }
+  const s = st.slot;
+  if (s) {
+    const lot = { ...s, pkg: settings.billboard };
+    const row = h("div", { className: "chips" }, h("span", { className: `chip ${s.phase}` }, `Slot #${s.id} · ${phaseLabel(s.phase)}`), h("span", { className: "chip" }, "Vickrey"), h("span", { className: "chip" }, "🪙 standard"), h("span", { className: "chip" }, `${s.bids} sealed bid(s)`));
+    if (phaseEnd(lot)) row.append(h("span", { className: "chip" }, s.phase === "commit" ? "closes in " : "reveal ends in ", clockFor(lot)));
+    kids.push(row);
+    const mine = myBid(lot);
+    if (s.phase === "commit") kids.push(mine ? h("div", { className: "row" }, h("span", { className: "hint" }, `🔒 You bid ${gnot(mine.bid)} for this slot.`), reminderButton(lot, `billboard slot #${s.id}`)) : bidForm(lot, qp.get("billboard") === "1"));
+    if (s.phase === "reveal" && mine && mine.status !== "revealed") kids.push(h("button", { onclick: () => run(async () => { await tx([call("Reveal", [s.id, mine.bid, mine.salt], "", lot.pkg)], "Reveal"); setBid(lot, { status: "revealed" }); }) }, `Reveal my ${gnot(mine.bid)} bid`));
+    if (s.phase === "settle") kids.push(h("button", { onclick: () => run(() => tx([call("Settle", [s.id], "", lot.pkg)], "Settle slot")) }, "Settle slot"));
+    if (s.phase === "settled" && s.winner && account && s.winner === account.address) kids.push(messageForm(lot));
+    if (mine && s.phase === "settled" && mine.status !== "claimed") kids.push(h("button", { className: "ghost", onclick: () => run(async () => { await tx([call("Claim", [s.id], "", lot.pkg)], "Claim refund"); setBid(lot, { status: "claimed" }); }) }, "Claim my refund"));
+  }
+  // keep an open bid form alive across refreshes
+  if (box.querySelector(".bidform:not([hidden])") && box.dataset.phase === s?.phase) return;
+  box.dataset.phase = s?.phase || "";
+  box.replaceChildren(...kids);
+}
+
+function messageForm(lot) {
+  const text = h("input", { maxLength: 120, placeholder: "Your line (120 characters)" });
+  const link = h("input", { placeholder: "https://… (optional)" });
+  return h("div", { style: "display:grid;gap:8px" }, h("p", {}, "🏆 You won this slot. Write your line:"), text, link,
+    h("button", { onclick: () => run(() => tx([call("SetMessage", [lot.id, text.value, link.value], "", lot.pkg)], "Publish line")) }, "Publish on the billboard"));
+}
+
+// ---------- selling ----------
+async function loadRelics() {
+  if (!account) return;
+  try {
+    const data = JSON.parse(await render(settings.relicsRealm, `api/owner/${account.address}`));
+    $("sellIntro").textContent = data.relics.length ? "Pick a relic to auction. Listing approves the house and opens the auction in one signature." : "You hold no relics yet. Find one for free.";
+    $("mintsLeft").textContent = `${data.mintsLeft} free finds left for this wallet`;
+    $("mint").disabled = data.mintsLeft <= 0;
+    settings._collection = data.collection; settings._houseAddr = data.house;
+    $("relics").replaceChildren(...data.relics.map((r) => relicCard(r)));
+  } catch (e) { $("sellIntro").textContent = `Could not load your relics: ${e.message}`; }
+}
+
+function relicCard(r) {
+  const art = h("div", { className: "art" }, "🍺");
+  artFor(settings.relicsRealm, r.id).then((src) => src && art.replaceChildren(h("img", { src, alt: r.name })));
+  const reserve = h("input", { inputmode: "decimal", value: "1" });
+  const commitMin = h("input", { type: "number", min: "1", value: "10" });
+  const revealMin = h("input", { type: "number", min: "1", value: "10" });
+  const vickrey = h("input", { type: "checkbox", checked: true });
+  const standard = h("input", { type: "checkbox", checked: true });
+  const form = h("div", { style: "display:grid;gap:8px", hidden: true },
+    h("label", {}, "Reserve price (GNOT)", reserve),
+    h("div", { className: "grid2" }, h("label", {}, "Bidding (min)", commitMin), h("label", {}, "Reveal (min)", revealMin)),
+    h("label", { className: "check" }, vickrey, "Vickrey: winner pays 2nd price"),
+    h("label", { className: "check" }, standard, "🪙 Standard deposits (stronger privacy)"),
+    h("button", { onclick: () => run(async () => {
+      const res = gnotToUgnot(reserve.value);
+      await tx([
+        { pkg: settings.relicsRealm, func: "Approve", args: [settings._houseAddr, r.id] },
+        call("CreateAuction", [settings._collection, r.id, res, String(parseInt(commitMin.value, 10)), String(parseInt(revealMin.value, 10)), String(vickrey.checked), String(standard.checked)]),
+      ], "List for auction");
+      showTab("auctions");
+    }) }, "List for auction"));
+  const toggle = h("button", { className: "ghost", onclick: () => { form.hidden = false; toggle.hidden = true; } }, "Sell this relic");
+  return h("article", { className: "card" }, art, h("div", { className: "body" },
+    h("h3", {}, r.name), h("div", { className: "chips" }, h("span", { className: "chip" }, `${r.rarity} · #${r.id}`)), toggle, form));
+}
+$("mint").onclick = () => run(() => tx([{ pkg: settings.relicsRealm, func: "Mint", args: [] }], "Find a relic"));
+
+// ---------- my bids ----------
+function drawBids() {
+  const list = loadBids().filter((r) => !account || r.bidder === account.address);
+  const box = $("bids");
+  if (!list.length) { box.replaceChildren(h("p", { className: "hint" }, "No sealed bids yet.")); return; }
+  box.replaceChildren(...list.slice().reverse().map((r) => h("div", { className: "bid" },
+    h("div", { className: "row", style: "justify-content:space-between" }, h("b", {}, `${r.house === settings.billboard ? "Billboard slot" : "Lot"} #${r.lot} · bid ${gnot(r.bid)} · deposit ${gnot(r.deposit)}`), h("span", { className: "chip" }, r.status)),
+    h("span", { className: "mono" }, `salt ${r.salt}`),
+    h("div", { className: "row" },
+      h("button", { className: "ghost", onclick: () => download(r) }, "Download backup"),
+      h("a", { href: r.house === settings.billboard ? `${settings.web}${webPath(settings.billboard)}` : lotUrl(r.lot), target: "_blank", rel: "noopener" }, "View on gnoweb ↗")))));
+}
+$("import").onchange = (ev) => run(async () => {
+  const r = JSON.parse(await ev.target.files[0].text());
+  if (!r.salt || !r.lot || !r.bid || !r.bidder) throw new Error("Not a Hushbid backup");
+  r.house = r.house || settings.house;
+  if (![settings.house, settings.billboard].includes(r.house)) throw new Error(`Backup is for ${r.house}; change the realm in settings first`);
+  if (r.hash && (await commitHash(r.lot, r.bid, r.salt, r.bidder)) !== r.hash) throw new Error("Backup is corrupted: hash does not match");
+  saveBids([...loadBids().filter((x) => !(x.lot === r.lot && x.bidder === r.bidder && x.house === r.house)), r]);
+  toast(`Restored bid for lot #${r.lot}.`);
+  refreshAll();
+});
+
+async function run(fn) { try { await fn(); } catch (e) { toast(e.message, "err"); } }
+function refreshAll() { loadLots(); loadBillboard(); loadRelics(); drawBids(); }
+
+let startTab = "auctions";
+try { startTab = sessionStorage.getItem("hushbid:tab") || startTab; } catch {}
+showTab(qp.get("lot") ? "auctions" : startTab);
+refreshAll();
+setInterval(() => { loadLots(); loadBillboard(); }, 20000);
+</script>
+</body>
+</html>
