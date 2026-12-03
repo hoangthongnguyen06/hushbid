@@ -15,6 +15,8 @@ Built for the [Gnome Tavern hackathon](https://dorahacks.io/hackathon/gnome-tave
 | keeper | [`scripts/keeper.sh`](scripts/keeper.sh), [workflow](.github/workflows/keeper.yml) | A GitHub Actions bot that settles due lots and keeps a billboard slot open every 10 minutes. |
 | web helper | [`web/`](web/) | The **Bidding Desk**: browse lots, list a relic, bid and reveal. Hashes locally, signs with Adena. |
 
+[![Watch the Hushbid demo](https://img.youtube.com/vi/mYLl83VZoCw/maxresdefault.jpg)](https://youtu.be/mYLl83VZoCw)
+
 ## Live on Gno.land testnet (Onyx, `onyx-1`)
 
 - **Bidding Desk: https://hoangthongnguyen06.github.io/hushbid/**
@@ -22,7 +24,7 @@ Built for the [Gnome Tavern hackathon](https://dorahacks.io/hackathon/gnome-tave
 - Tavern Relics gallery: [https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/relics/v1](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/relics/v1)
 - Tavern Billboard: [https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/billboard/v1](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/billboard/v1)
 - Auction logic package: [https://latest.testnets.gno.land/p/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/sealedauction/v1](https://latest.testnets.gno.land/p/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/sealedauction/v1)
-- Demo video: _coming soon_
+- **Demo video (2 min): https://youtu.be/mYLl83VZoCw**
 
 **Already run end to end on chain** (first version, `house` without `/v1`):
 
