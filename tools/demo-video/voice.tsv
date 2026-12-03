@@ -1,0 +1,15 @@
+01-title	Hushbid. Sealed-bid NFT auctions on Gno dot land.
+02-problem	On chain, every bid is public. So the winner is whoever waits for the last block, and outbids by one coin.
+03-idea	Hushbid fixes that with commit and reveal. You commit a hash of your bid, and nobody can read it. When bidding closes, you reveal, and the realm checks the hash.
+04-board	This is the Bidding Desk. Every lot shows its art, its rules, and a live countdown.
+05-sell	A seller finds a free relic. Its art and rarity are generated on chain. Listing it approves the auction house and opens a Vickrey auction, in one transaction.
+06-alice	Alice bids three GNOT. Deposits are public, so this auction uses standard deposits. Anyone bidding up to five GNOT deposits exactly five. Her bid is hashed in the browser, her salt is saved, and she can add a reminder for the reveal.
+07-bob	Bob bids two. His standard deposit is two GNOT.
+07b-gnoweb	On gnoweb, all anyone can see is two sealed bids.
+08-reveal-alice	When bidding closes, each bidder reveals their bid and salt, and the realm checks the hash.
+08-reveal-bob	A wrong bid or salt is rejected. And anyone who never reveals, loses ten percent of their deposit.
+09-settle	Our keeper bot settles due auctions every ten minutes. Alice wins. Because this is a Vickrey auction, she pays Bob's bid: two GNOT.
+10-claim	Everyone pulls their own refund. No step loops over bidders, so a crowded auction costs the same gas as an empty one.
+11-billboard	The auction logic is a reusable package. The Tavern Billboard uses it, unchanged, to sell a day of ad space above the tavern.
+12-tech	Under the hood: the bidder address and lot are inside the hash, so commitments can't be copied or replayed. Every rule is covered by tests, and everything you saw ran live on the Gno dot land testnet.
+13-end	Hushbid. Bid quietly. Win fairly.
