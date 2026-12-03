@@ -1,0 +1,54 @@
+name: Keeper (settle auctions, run the billboard)
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore gnokey
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/gnobin
+          key: gnokey-chain-mainnet-v1
+
+      - uses: actions/setup-go@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          go-version: "1.26"
+
+      - name: Build gnokey (Onyx runs the chain/mainnet branch)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --single-branch -b chain/mainnet https://github.com/gnolang/gno.git /tmp/gno
+          cd /tmp/gno/gno.land && go build -o ~/gnobin/gnokey ./cmd/gnokey
+
+      - name: Load keeper key
+        env:
+          KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC }}
+        run: |
+          echo "$HOME/gnobin" >> "$GITHUB_PATH"
+          openssl rand -hex 16 > "$RUNNER_TEMP/pw"
+          printf '%s\n%s\n%s\n' "$KEEPER_MNEMONIC" "$(cat $RUNNER_TEMP/pw)" "$(cat $RUNNER_TEMP/pw)" \
+            | ~/gnobin/gnokey add -home "$RUNNER_TEMP/keys" -recover -insecure-password-stdin keeper > /dev/null
+
+      - name: Run keeper
+        env:
+          KEY: keeper
+          GNOKEY_HOME: ${{ runner.temp }}/keys
+          PASSWORD_FILE: ${{ runner.temp }}/pw
+        run: scripts/keeper.sh
