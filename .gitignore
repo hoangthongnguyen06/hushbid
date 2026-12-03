@@ -1,0 +1,10 @@
+.DS_Store
+*.bak
+node_modules/
+hushbid-demo.mp4
+tools/demo-video/node_modules/
+tools/demo-video/clips/
+tools/demo-video/slides/
+tools/demo-video/voice/
+tools/demo-video/segments/
+tools/demo-video/profile*/
