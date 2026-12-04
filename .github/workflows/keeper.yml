@@ -1,13 +1,21 @@
 name: Keeper (settle auctions, run the billboard)
 
+# GitHub's cron is best effort and on this repo it rarely fires, so each run
+# keeps watch for about 5.5 hours (a check every 5 minutes) and then starts
+# the next run itself. The cron stays as a safety net that restarts the
+# chain if a run ever fails to hand over.
 on:
   schedule:
-    # off the top of the hour, where GitHub delays scheduled runs the most
-    - cron: "3-59/10 * * * *"
+    - cron: "3 */2 * * *"
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long this run keeps watch"
+        default: "330"
 
 permissions:
   contents: read
+  actions: write # to start the next run
 
 concurrency:
   group: keeper
@@ -16,7 +24,7 @@ concurrency:
 jobs:
   keep:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -52,4 +60,19 @@ jobs:
           KEY: keeper
           GNOKEY_HOME: ${{ runner.temp }}/keys
           PASSWORD_FILE: ${{ runner.temp }}/pw
-        run: scripts/keeper.sh
+          MINUTES: ${{ inputs.minutes || '330' }}
+        run: |
+          end=$((SECONDS + MINUTES * 60))
+          while :; do
+            echo "::group::$(date -u +%H:%M) keeper"
+            scripts/keeper.sh || echo "keeper run failed, retrying next round"
+            echo "::endgroup::"
+            [ $((SECONDS + 300)) -lt $end ] || break
+            sleep 300
+          done
+
+      - name: Start the next run
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run keeper.yml --ref main -R "$GITHUB_REPOSITORY"

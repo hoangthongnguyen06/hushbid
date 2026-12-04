@@ -12,7 +12,7 @@ Built for the [Gnome Tavern hackathon](https://dorahacks.io/hackathon/gnome-tave
 | `house` | `gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1` | The auction house realm. Escrows NFTs and GNOT deposits, renders the board. |
 | `relics` | `gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/relics/v1` | **Tavern Relics**, a demo GRC721 collection: free minting, generated SVG art, three rarities. |
 | `billboard` | `gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/billboard/v1` | **Tavern Billboard**: one line and one link above the tavern for 24h, sold by sealed-bid Vickrey auction. The second app built on `sealedauction`. |
-| keeper | [`scripts/keeper.sh`](scripts/keeper.sh), [workflow](.github/workflows/keeper.yml) | A GitHub Actions bot that settles due lots and keeps a billboard slot open every 10 minutes. |
+| keeper | [`scripts/keeper.sh`](scripts/keeper.sh), [workflow](.github/workflows/keeper.yml) | A GitHub Actions bot that checks every 5 minutes, settles due lots and keeps a billboard slot open. |
 | web helper | [`web/`](web/) | The **Bidding Desk**: browse lots, list a relic, bid and reveal. Hashes locally, signs with Adena. |
 
 [![Watch the Hushbid demo](https://img.youtube.com/vi/mYLl83VZoCw/maxresdefault.jpg)](https://youtu.be/mYLl83VZoCw)
@@ -30,6 +30,13 @@ Built for the [Gnome Tavern hackathon](https://dorahacks.io/hackathon/gnome-tave
 
 - [Lot #1](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house:lot/1): a Vickrey auction with 3 CLI wallets. Alice deposited 5 GNOT and Bob 3, both sealed. Alice first tried to reveal a different bid and the chain rejected it (`bid and salt do not match the commitment`). Then Alice revealed 3 and Bob revealed 2. Alice won and paid **2 GNOT, the second price**. Everyone claimed their refund and the escrow ended at 0.
 - [Lot #2](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house:lot/2): bid through the Bidding Desk with a real Adena wallet. The sealed 1.5 GNOT bid won and paid 1.2 GNOT (second price), and 1.8 GNOT came back on Claim.
+
+**And on `house/v1`:**
+
+- [Lot #2](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/2): the penalty, for real. An Adena bidder deposited 1.95 GNOT and never revealed. The keeper settled the lot with no sale, the bidder claimed back 1.755 GNOT, and the 10% went to the seller.
+- [Lot #3](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/3): a relic listed from the **Sell a relic** tab with Adena (approve + list in one signature), standard deposits on. A single sealed bid of 1.5 GNOT won and paid the 1 GNOT reserve.
+- [Lot #4](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/4): the auction in the demo video. Alice bid 3 and Bob 2, both depositing a standard tier; Alice won and paid **2 GNOT**, Bob's bid.
+- **Open now:** lots [#6](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/6), [#7](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/7) and [#8](https://latest.testnets.gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1:lot/8), with bidding open for 3, 5 and 7 days. Grab test GNOT from the faucet and place a sealed bid on the [Bidding Desk](https://hoangthongnguyen06.github.io/hushbid/).
 
 ## How an auction works
 
@@ -131,7 +138,7 @@ The billboard renders the winner's text as escaped plain text and only accepts `
 
 Two chores used to need a human: someone has to call `Settle` after the reveal window, and bidders forget to come back and reveal.
 
-- **Keeper.** [`.github/workflows/keeper.yml`](.github/workflows/keeper.yml) runs [`scripts/keeper.sh`](scripts/keeper.sh) every 10 minutes. It reads `api/lots` and `api/state` through `vm/qrender`, settles every lot that is due, settles the billboard slot and opens the next one. It only makes calls anyone could make, using its own low-balance key (a GitHub secret), so the worst a leaked key can do is waste a little gas.
+- **Keeper.** [`.github/workflows/keeper.yml`](.github/workflows/keeper.yml) runs [`scripts/keeper.sh`](scripts/keeper.sh) every 5 minutes. GitHub's cron is best effort, so each run keeps watch for about 5.5 hours and then starts the next one itself; a cron every 2 hours restarts the chain if a hand-over ever fails. It reads `api/lots` and `api/state` through `vm/qrender`, settles every lot that is due, settles the billboard slot and opens the next one. It only makes calls anyone could make, using its own low-balance key (a GitHub secret), so the worst a leaked key can do is waste a little gas.
 - **Reminders.** After you commit, the Bidding Desk offers **📅 Add reveal reminder**: an `.ics` calendar event covering your reveal window, with an alarm when it opens.
 
 The penalty still works when people forget. On v1 lot #2 a bidder never revealed, the keeper settled it, and 10% of their deposit went to the seller.
@@ -178,7 +185,7 @@ node web/hash.test.mjs
 python3 -m http.server -d web 8080
 ```
 
-The end-to-end test (`r/hushbid/relics/relics_test.gno`) walks through a whole Vickrey auction: mint, approve, escrow, three sealed bids (one never revealed), a bad reveal rejected, settlement, NFT to the winner, seller paid price + penalty, every refund claimed, and escrow ends at exactly 0.
+The end-to-end test ([`relics/v1/relics_test.gno`](gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/relics/v1/relics_test.gno)) walks through a whole Vickrey auction: mint, approve, escrow, three sealed bids (one never revealed), a bad reveal rejected, settlement, NFT to the winner, seller paid price + penalty, every refund claimed, and escrow ends at exactly 0.
 
 Tested against the `master` and `chain/mainnet` branches of gnolang/gno. Onyx testnet runs the `chain/mainnet` code.
 
