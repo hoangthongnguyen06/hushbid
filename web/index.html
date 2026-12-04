@@ -90,6 +90,17 @@
   .billboard .ad { font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
   .billboard .ad a { font-family: Inter, system-ui, sans-serif; font-size: 14px; }
   .billboard .top { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+  .onboard { display: grid; gap: 12px; }
+  .onboard .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .onboard ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .onboard li { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 6px; align-content: start; }
+  .onboard li.done { border-color: var(--good); }
+  .onboard li .st { font-weight: 600; }
+  .onboard li.done .st { color: var(--good); }
+  .onboard li.wait { opacity: .6; }
+  .onboard li.done a, .onboard li.done button { display: none; }
+  .warnbox { border: 1px solid var(--warn); color: var(--ink); background: color-mix(in srgb, var(--warn) 10%, transparent); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  textarea { width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 12px/1.4 "JetBrains Mono", ui-monospace, monospace; resize: vertical; min-height: 64px; }
 </style>
 </head>
 <body>
@@ -113,6 +124,14 @@
   </nav>
 
   <section data-panel="auctions">
+    <div class="panel onboard" id="onboard" hidden>
+      <div class="top"><h2>New here? Three steps to your first sealed bid</h2><button class="ghost" id="onboardHide">Hide</button></div>
+      <ol>
+        <li id="ob1"><span class="st"></span><span class="hint">Hushbid signs with Adena, the Gno.land wallet.</span><a href="https://adena.app" target="_blank" rel="noopener">Get Adena ↗</a></li>
+        <li id="ob2"><span class="st"></span><span class="hint">Connect, and Hushbid switches Adena to the Onyx testnet (<code>onyx-1</code>) for you.</span><button id="ob2btn">Connect Adena</button></li>
+        <li id="ob3"><span class="st"></span><span class="hint" id="ob3hint">Bids are paid in test GNOT. They're free: ask the faucet for some.</span><a href="https://faucet.gno.land" target="_blank" rel="noopener">Open the faucet ↗</a></li>
+      </ol>
+    </div>
     <div class="panel billboard" id="bb" hidden></div>
     <div class="cards" id="lots"><div class="empty">Loading auctions…</div></div>
   </section>
@@ -131,7 +150,18 @@
       <h2>My sealed bids</h2>
       <p class="sub">Saved in this browser only, and downloaded as a backup when you commit. Lose the salt and you can't reveal: 10% of the deposit goes to the seller.</p>
       <div style="display:grid;gap:10px;margin-top:12px" id="bids"></div>
-      <label style="margin-top:12px">Restore a backup file<input type="file" id="import" accept="application/json" /></label>
+    </div>
+    <div class="panel" style="display:grid;gap:10px">
+      <h2>Back up and restore</h2>
+      <p class="sub">Switching browser or device? Take your salts with you. The recovery code holds every bid saved here. Anyone holding it can read your bids, so keep it private until you reveal.</p>
+      <div class="row">
+        <button id="exportAll">Download all bids</button>
+        <button class="ghost" id="copyCode">Copy recovery code</button>
+        <span class="hint" id="backupNote"></span>
+      </div>
+      <label>Restore from a recovery code<textarea id="code" placeholder="hushbid1:…" spellcheck="false"></textarea></label>
+      <div class="row"><button class="ghost" id="restoreCode">Restore</button></div>
+      <label>…or from a backup file<input type="file" id="import" accept="application/json" /></label>
     </div>
   </section>
 
@@ -226,6 +256,14 @@ async function render(pkg, path) {
   }
   return decodeURIComponent(escape(atob(b64)));
 }
+async function balanceOf(addr) { // ugnot as BigInt
+  const res = await fetch(settings.rpc, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path: `bank/balances/${addr}`, data: "" } }) });
+  const b64 = (await res.json())?.result?.response?.ResponseBase?.Data;
+  const m = (b64 ? atob(b64) : "").match(/(\d+)ugnot/);
+  return m ? BigInt(m[1]) : 0n;
+}
+const FEE = 1000000n; // gasFee sent with every transaction below
 async function artFor(realm, token) {
   const key = `${realm}#${token}`;
   if (!artCache.has(key)) artCache.set(key, render(realm, `svg/${token}`).then((svg) => (svg.startsWith("<svg") ? `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` : null)).catch(() => null));
@@ -264,6 +302,41 @@ async function connect() {
   $("connect").textContent = "Connected";
   $("mint").disabled = false;
   refreshAll();
+}
+$("ob2btn").onclick = () => connect().catch((e) => toast(e.message, "err"));
+
+// ---------- first-visit checklist ----------
+const ONBOARD_KEY = "hushbid:onboard:hidden";
+$("onboardHide").onclick = () => { store.set(ONBOARD_KEY, true); $("onboard").hidden = true; };
+async function drawOnboard() {
+  const box = $("onboard");
+  if (store.get(ONBOARD_KEY, false)) { box.hidden = true; return; }
+  const hasAdena = !!window.adena;
+  let bal = null;
+  if (account) { try { bal = await balanceOf(account.address); } catch {} }
+  const funded = bal !== null && bal >= 2n * FEE;
+  const step = (id, done, text, ready = true) => {
+    const li = $(id); li.className = done ? "done" : ready ? "todo" : "wait";
+    li.querySelector(".st").textContent = (done ? "✓ " : "") + text;
+  };
+  step("ob1", hasAdena, hasAdena ? "Adena installed" : "1. Install Adena");
+  step("ob2", !!account, account ? `Connected to ${settings.chain}` : "2. Connect to the testnet", hasAdena);
+  $("ob2btn").hidden = !!account || !hasAdena;
+  step("ob3", funded, funded ? `${ugnotToGnot(bal.toString())} GNOT ready to bid` : "3. Get free test GNOT", !!account);
+  $("ob3hint").textContent = account && !funded
+    ? `Paste your address ${short(account.address)} into the faucet (it's copied to your clipboard when you click below), then come back. This page refreshes on its own.`
+    : "Bids are paid in test GNOT. They're free: ask the faucet for some.";
+  // Done: tuck the checklist away for good once the wallet can bid.
+  if (hasAdena && account && funded) { store.set(ONBOARD_KEY, true); box.hidden = true; return; }
+  box.hidden = false;
+}
+$("ob3").querySelector("a").addEventListener("click", () => { if (account) navigator.clipboard?.writeText(account.address).catch(() => {}); });
+// Make sure a bid can actually be paid before asking Adena to sign it.
+async function needFunds(ugnot, what) {
+  const bal = await balanceOf(account.address).catch(() => null);
+  if (bal !== null && bal < BigInt(ugnot) + FEE) {
+    throw new Error(`Not enough test GNOT for ${what}: you have ${ugnotToGnot(bal.toString())}, you need ${ugnotToGnot((BigInt(ugnot) + FEE).toString())} (deposit + fee). Get free GNOT at faucet.gno.land.`);
+  }
 }
 $("connect").onclick = () => connect().catch((e) => toast(e.message, "err"));
 
@@ -386,6 +459,12 @@ function lotCard(lot, open) {
 
   const actions = h("div", { style: "display:grid;gap:8px" });
   const mine = myBid(lot);
+  if (!mine && account && lot.bids > 0 && (lot.phase === "commit" || lot.phase === "reveal")) {
+    sealedElsewhere(lot).then((lost) => lost && actions.prepend(h("div", { className: "warnbox" },
+      "⚠️ You have a sealed bid here, but its salt isn't in this browser. ",
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); showTab("mine"); } }, "Restore your backup"),
+      lot.phase === "reveal" ? " before the reveal window closes, or 10% of the deposit goes to the seller." : " before bidding closes.")));
+  }
   if (lot.phase === "commit") {
     if (mine) actions.append(h("p", { className: "hint" }, `🔒 You bid ${gnot(mine.bid)} (deposit ${gnot(mine.deposit)}). Come back to reveal.`), reminderButton(lot, `lot #${lot.id}`));
     else actions.append(bidForm(lot, open));
@@ -447,6 +526,7 @@ function bidForm(lot, open) {
     const b = gnotToUgnot(bid.value), d = gnotToUgnot(dep.value);
     if (BigInt(b) < BigInt(lot.reserve)) throw new Error(`Bid at least the reserve (${gnot(lot.reserve)}) or it can't win.`);
     if (BigInt(d) < BigInt(b)) throw new Error("Deposit must be at least your bid.");
+    await needFunds(d, "this deposit");
     const salt = newSalt();
     const hash = await commitHash(lot.id, b, salt, account.address);
     const receipt = { v: 1, house: lot.pkg, chain: settings.chain, lot: lot.id, bid: b, deposit: d, salt, hash, bidder: account.address, at: new Date().toISOString(), status: "pending" };
@@ -562,25 +642,87 @@ function drawBids() {
       h("button", { className: "ghost", onclick: () => download(r) }, "Download backup"),
       h("a", { href: r.house === settings.billboard ? `${settings.web}${webPath(settings.billboard)}` : lotUrl(r.lot), target: "_blank", rel: "noopener" }, "View on gnoweb ↗")))));
 }
-$("import").onchange = (ev) => run(async () => {
-  const r = JSON.parse(await ev.target.files[0].text());
-  if (!r.salt || !r.lot || !r.bid || !r.bidder) throw new Error("Not a Hushbid backup");
-  r.house = r.house || settings.house;
-  if (![settings.house, settings.billboard].includes(r.house)) throw new Error(`Backup is for ${r.house}; change the realm in settings first`);
-  if (r.hash && (await commitHash(r.lot, r.bid, r.salt, r.bidder)) !== r.hash) throw new Error("Backup is corrupted: hash does not match");
-  saveBids([...loadBids().filter((x) => !(x.lot === r.lot && x.bidder === r.bidder && x.house === r.house)), r]);
-  toast(`Restored bid for lot #${r.lot}.`);
+// ---------- backup & restore ----------
+// A backup is one receipt, a list of receipts, or a recovery code: the same
+// list as base64url JSON behind a "hushbid1:" prefix, short enough to paste
+// into a notes app or a message to yourself.
+const CODE_PREFIX = "hushbid1:";
+const KEEP = ["house", "chain", "lot", "bid", "deposit", "salt", "hash", "bidder", "status"];
+const slim = (r) => Object.fromEntries(KEEP.filter((k) => r[k] != null).map((k) => [k, r[k]]));
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+const myBids = () => loadBids().filter((r) => !account || r.bidder === account.address);
+function recoveryCode() { return CODE_PREFIX + b64u(JSON.stringify(myBids().map(slim))); }
+
+async function restoreBids(input) {
+  const list = Array.isArray(input) ? input : Array.isArray(input?.bids) ? input.bids : [input];
+  let added = 0;
+  const skipped = [];
+  let all = loadBids();
+  for (const raw of list) {
+    const r = { ...raw, house: raw?.house || settings.house };
+    if (!r.salt || !r.lot || !r.bid || !r.bidder) throw new Error("Not a Hushbid backup");
+    if (r.chain && r.chain !== settings.chain) { skipped.push(`lot #${r.lot} is for ${r.chain}`); continue; }
+    if (![settings.house, settings.billboard].includes(r.house)) { skipped.push(`lot #${r.lot} is for ${r.house}`); continue; }
+    if (r.hash && (await commitHash(r.lot, r.bid, r.salt, r.bidder)) !== r.hash) throw new Error(`Backup of lot #${r.lot} is corrupted: its hash does not match`);
+    all = [...all.filter((x) => !(x.lot === r.lot && x.bidder === r.bidder && x.house === r.house)), r];
+    added++;
+  }
+  saveBids(all);
+  toast(`Restored ${added} bid${added === 1 ? "" : "s"}.${skipped.length ? ` Skipped ${skipped.join(", ")}: change the network settings to restore those.` : ""}`, skipped.length ? "err" : "");
   refreshAll();
+}
+$("import").onchange = (ev) => run(async () => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const text = (await file.text()).trim();
+  await restoreBids(text.startsWith(CODE_PREFIX) ? JSON.parse(unb64u(text.slice(CODE_PREFIX.length))) : JSON.parse(text));
+  ev.target.value = "";
+});
+$("restoreCode").onclick = () => run(async () => {
+  const text = $("code").value.replace(/\s+/g, "");
+  if (!text.startsWith(CODE_PREFIX)) throw new Error(`A recovery code starts with "${CODE_PREFIX}"`);
+  let data;
+  try { data = JSON.parse(unb64u(text.slice(CODE_PREFIX.length))); } catch { throw new Error("This recovery code is cut short or mistyped"); }
+  await restoreBids(data);
+  $("code").value = "";
+});
+$("exportAll").onclick = () => run(async () => {
+  const list = myBids();
+  if (!list.length) throw new Error("No bids to back up yet.");
+  const blob = new Blob([JSON.stringify({ v: 1, app: "hushbid", exported: new Date().toISOString(), bids: list.map(slim) }, null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `hushbid-bids-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $("backupNote").textContent = `Saved ${list.length} bid${list.length === 1 ? "" : "s"}.`;
+});
+$("copyCode").onclick = () => run(async () => {
+  if (!myBids().length) throw new Error("No bids to back up yet.");
+  const code = recoveryCode();
+  try { await navigator.clipboard.writeText(code); $("backupNote").textContent = "Recovery code copied. Paste it somewhere only you can read."; }
+  catch { $("code").value = code; $("code").select(); $("backupNote").textContent = "Copy the code from the box below."; }
 });
 
+// A bid sealed on chain whose salt is not in this browser can't be
+// revealed from here. Spot it early and send the bidder to their backup.
+const lostChecked = new Map(); // `${pkg}#${id}` -> Promise<boolean>
+function sealedElsewhere(lot) {
+  const key = `${lot.pkg}#${lot.id}#${account.address}`;
+  if (!lostChecked.has(key)) {
+    lostChecked.set(key, render(lot.pkg, `api/lot/${lot.id}`)
+      .then((s) => (JSON.parse(s)?.bidList || []).some((b) => b.bidder === account.address && !b.revealed))
+      .catch(() => false));
+  }
+  return lostChecked.get(key);
+}
+
 async function run(fn) { try { await fn(); } catch (e) { toast(e.message, "err"); } }
-function refreshAll() { loadLots(); loadBillboard(); loadRelics(); drawBids(); }
+function refreshAll() { loadLots(); loadBillboard(); loadRelics(); drawBids(); drawOnboard(); }
 
 let startTab = "auctions";
 try { startTab = sessionStorage.getItem("hushbid:tab") || startTab; } catch {}
 showTab(qp.get("lot") ? "auctions" : startTab);
 refreshAll();
-setInterval(() => { loadLots(); loadBillboard(); }, 20000);
+setInterval(() => { loadLots(); loadBillboard(); if (!$("onboard").hidden) drawOnboard(); }, 20000);
 </script>
 </body>
 </html>

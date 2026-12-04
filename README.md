@@ -69,7 +69,30 @@ Built for the [Gnome Tavern hackathon](https://dorahacks.io/hackathon/gnome-tave
 
 **A reveal above the deposit is rejected.** Otherwise someone could commit a high bid with a tiny deposit and win without being able to pay.
 
-**No loops over bidders.** The leader and the second price are updated in O(1) on each reveal, and the penalty pool is a running sum. `Settle` never iterates, and refunds are pulled by each bidder with `Claim`, so a crowded auction can't push settlement out of gas. A hard cap of 50 bidders per lot keeps `Render` bounded too.
+**No loops over bidders.** The leader and the second price are updated with constant work on each reveal (plus one tree lookup), and the penalty pool is a running sum. `Settle` never iterates, and refunds are pulled by each bidder with `Claim`, so a crowded auction can't push settlement out of gas. A hard cap of 50 bidders per lot keeps `Render` bounded too. [Measured below](#gas-with-1-10-and-50-bidders).
+
+### Gas with 1, 10 and 50 bidders
+
+[`bench/`](bench/) runs three full Vickrey auctions (1, 10 and 50 bidders) on an in-memory gno.land node from gnolang/gno's integration harness (`chain/mainnet` branch, the code Onyx runs), and records `GAS USED` for every transaction. Each bid is higher than the one before, so every reveal takes the lead: the worst case for `Reveal`.
+
+| Action | 1 bidder | 10 bidders | 50 bidders | 1 → 50 |
+|---|---:|---:|---:|---:|
+| Commit (first bid) | 8,079,939 | 7,927,910 | 8,627,234 | +7% |
+| Commit (last bid) | 8,079,939 | 9,867,842 | 11,527,348 | +43% |
+| Reveal (first) | 7,957,605 | 8,578,662 | 9,727,847 | +22% |
+| Reveal (last) | 7,957,605 | 9,174,613 | 10,523,649 | +32% |
+| **Settle** | 14,037,309 | 15,355,554 | 16,439,839 | **+17%** |
+| Claim (loser) | – | 7,221,367 | 7,669,570 | |
+| Claim (winner) | 6,628,860 | 7,222,366 | 7,668,050 | +16% |
+
+50× the bidders costs 1.2–1.4× the gas, the slow growth of an AVL tree lookup. A settlement that looped over bidders would grow about 50×. The heaviest call, `Settle` with 50 bidders, uses 16.4M gas: about half the 30M gas the Bidding Desk asks for.
+
+Reproduce it with a gnolang/gno checkout:
+
+```sh
+python3 bench/gen_gas_txtar.py
+bench/run.sh ~/src/gno        # about 5 minutes; writes bench/results.md
+```
 
 **Only direct user calls can commit.** `unsafe.OriginSend()` describes coins that really reached the realm only when an EOA calls it directly; `Commit` rejects anything else.
 
@@ -121,7 +144,16 @@ On the [Bidding Desk](https://hoangthongnguyen06.github.io/hushbid/), open **Sel
 From the CLI: `relics.Mint()`, then `relics.Approve(<house address>, <id>)`, then `house.CreateAuction("<relics realm>.RELIC", "<id>", <reserve ugnot>, <commit min>, <reveal min>, <vickrey>, <standardDeposits>)`.
 
 ### Bid
-On the **Auctions** tab, press **Place a sealed bid** on a lot, enter your bid, then **Seal & commit**. The deposit is filled in for you: the standard tier, or 1.5× your bid. The salt is saved in the browser and downloaded as a backup. When the lot reaches reveal, the card shows **Reveal my bid**. After settlement it shows **Claim my refund**. Reveal, Settle and Claim also work from gnoweb's buttons on each lot page.
+On the **Auctions** tab, press **Place a sealed bid** on a lot, enter your bid, then **Seal & commit**. The deposit is filled in for you: the standard tier, or 1.5× your bid. The salt is saved in the browser and downloaded as a backup. Before asking Adena to sign, the desk checks your balance covers the deposit and fee. When the lot reaches reveal, the card shows **Reveal my bid**. After settlement it shows **Claim my refund**. Reveal, Settle and Claim also work from gnoweb's buttons on each lot page.
+
+New to Gno.land? The Auctions tab opens with a three-step checklist (install Adena, connect to `onyx-1`, get free test GNOT from the faucet). Each step ticks itself off, and the checklist goes away once your wallet can bid.
+
+### Keep your salts safe
+Without its salt a bid can't be revealed, and 10% of the deposit goes to the seller. So the desk never keeps a salt in one place only:
+
+- **On commit** a backup file downloads before the transaction is sent.
+- **My bids → Back up and restore** downloads every bid at once, or copies a **recovery code** (`hushbid1:…`) you can paste into a notes app or a message to yourself. Paste it on another device to restore. Restores are checked against the commit hash, so a mistyped or edited backup is refused.
+- **Lost-salt warning.** If the chain shows a sealed bid from your address that this browser has no salt for, the lot card tells you to restore your backup while there is still time to reveal.
 
 ### From the CLI
 ```sh
