@@ -575,12 +575,22 @@ async function loadBillboard() {
     if (s.phase === "reveal" && mine && mine.status !== "revealed") kids.push(h("button", { onclick: () => run(async () => { await tx([call("Reveal", [s.id, mine.bid, mine.salt], "", lot.pkg)], "Reveal"); setBid(lot, { status: "revealed" }); }) }, `Reveal my ${gnot(mine.bid)} bid`));
     if (s.phase === "settle") kids.push(h("button", { onclick: () => run(() => tx([call("Settle", [s.id], "", lot.pkg)], "Settle slot")) }, "Settle slot"));
     if (s.phase === "settled" && s.winner && account && s.winner === account.address) kids.push(messageForm(lot));
+    if (s.phase === "settled" || s.phase === "cancelled") kids.push(openSlotButton());
     if (mine && s.phase === "settled" && mine.status !== "claimed") kids.push(h("button", { className: "ghost", onclick: () => run(async () => { await tx([call("Claim", [s.id], "", lot.pkg)], "Claim refund"); setBid(lot, { status: "claimed" }); }) }, "Claim my refund"));
   }
+  if (!s) kids.push(openSlotButton());
   // keep an open bid form alive across refreshes
   if (box.querySelector(".bidform:not([hidden])") && box.dataset.phase === s?.phase) return;
   box.dataset.phase = s?.phase || "";
   box.replaceChildren(...kids);
+}
+
+// Anyone may open the next slot. The keeper does it too, but waits a few
+// hours after a slot closes empty so it doesn't spend gas around the clock.
+function openSlotButton() {
+  return h("div", { className: "row" },
+    h("button", { className: "ghost", onclick: () => run(() => tx([call("OpenSlot", [], "", settings.billboard)], "Open a slot")) }, "Open the next slot"),
+    h("span", { className: "hint" }, "No slot is running. Open one and be the first to bid."));
 }
 
 function messageForm(lot) {
