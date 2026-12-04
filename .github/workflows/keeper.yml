@@ -2,7 +2,8 @@ name: Keeper (settle auctions, run the billboard)
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # off the top of the hour, where GitHub delays scheduled runs the most
+    - cron: "3-59/10 * * * *"
   workflow_dispatch:
 
 permissions:
